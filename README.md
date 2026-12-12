@@ -9,6 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License"></a>
   <a href="https://www.npmjs.com/package/cmd_op"><img src="https://img.shields.io/npm/v/cmd_op?style=flat-square&label=npm" alt="npm"></a>
   <a href="https://pypi.org/project/cmd-op-sdk/"><img src="https://img.shields.io/pypi/v/cmd-op-sdk?style=flat-square&label=pypi" alt="PyPI"></a>
+  <a href="https://gitee.com/karlmoriaty_3a0f/office-command-operate"><img src="https://img.shields.io/badge/mirror-Gitee-c71d23?style=flat-square" alt="Gitee mirror"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-555?style=flat-square" alt="Platforms">
   <a href="https://github.com/karlmoriaty"><img src="https://img.shields.io/badge/author-karlmoriaty-181717?style=flat-square&logo=github&logoColor=white" alt="Author"></a>
 </p>
@@ -684,6 +685,8 @@ cmd_op
 ```
 
 **Updates** are checked automatically in the background. Disable with `cmd_op config autoUpdate false`, or skip a single run with `cmd_op_SKIP_UPDATE=1`. Configuration lives at `~/.cmd_op/config.json`.
+
+**Source mirror:** [Gitee](https://gitee.com/karlmoriaty_3a0f/office-command-operate) (China) — a sync of this repository, updated after each release.
 
 ## Documentation
 
