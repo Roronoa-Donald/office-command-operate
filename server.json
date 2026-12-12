@@ -8,13 +8,13 @@
     "url": "https://github.com/karlmoriaty/office-command-operate",
     "source": "github"
   },
-  "version": "1.3.4",
+  "version": "1.5.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "cmd_op",
-      "version": "1.3.4",
+      "version": "1.5.0",
       "transport": {
         "type": "stdio"
       },

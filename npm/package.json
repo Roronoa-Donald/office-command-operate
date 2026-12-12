@@ -1,6 +1,6 @@
 {
   "name": "cmd_op",
-  "version": "1.3.4",
+  "version": "1.5.0",
   "description": "cmd_op — the Office CLI and MCP server for AI agents: create, read, and edit Word, Excel, and PowerPoint through a stable document DOM. The native binary is fetched on install for your platform.",
   "license": "Apache-2.0",
   "author": "karlmoriaty",
