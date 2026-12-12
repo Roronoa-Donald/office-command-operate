@@ -9,6 +9,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue?style=flat-square" alt="License"></a>
   <a href="https://www.npmjs.com/package/cmd_op"><img src="https://img.shields.io/npm/v/cmd_op?style=flat-square&label=npm" alt="npm"></a>
   <a href="https://pypi.org/project/cmd-op-sdk/"><img src="https://img.shields.io/pypi/v/cmd-op-sdk?style=flat-square&label=pypi" alt="PyPI"></a>
+  <a href="https://gitee.com/karlmoriaty_3a0f/office-command-operate"><img src="https://img.shields.io/badge/mirror-Gitee-c71d23?style=flat-square" alt="Gitee 镜像"></a>
   <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows-555?style=flat-square" alt="Platforms">
   <a href="https://github.com/karlmoriaty"><img src="https://img.shields.io/badge/author-karlmoriaty-181717?style=flat-square&logo=github&logoColor=white" alt="Author"></a>
 </p>
@@ -644,6 +645,8 @@ cmd_op
 ```
 
 **更新**会在后台自动检查。用 `cmd_op config autoUpdate false` 关闭，或用 `cmd_op_SKIP_UPDATE=1` 跳过单次检查。配置文件位于 `~/.cmd_op/config.json`。
+
+**源码镜像：**[Gitee](https://gitee.com/karlmoriaty_3a0f/office-command-operate) —— 本仓库的同步镜像，每次发版后更新。
 
 ## 文档
 
