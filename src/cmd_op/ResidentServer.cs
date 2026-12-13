@@ -950,7 +950,8 @@ public class ResidentServer : IDisposable
                 int jsonExitCode = 0;
                 if (batchFailure || validateFailure || refreshFailure)
                     jsonExitCode = 1;
-                else if (coreCaveats || rawCaveats || stderr.Contains("UNSUPPORTED") || stderr.Contains(UnrecognizedLatexMarker))
+                else if (coreCaveats || rawCaveats || stderr.Contains("UNSUPPORTED") || stderr.Contains(UnrecognizedLatexMarker)
+                    || stderr.Contains("font_missing:") || stderr.Contains("text_overflow:"))
                     jsonExitCode = 2;
                 else if (!EnvelopeSuccess(envelope))
                     jsonExitCode = 1;
@@ -964,7 +965,8 @@ public class ResidentServer : IDisposable
             // ReportRawMutationOutcome; exit 1 here made callers retry and
             // duplicate content, issue #374).
             int exitCode = (batchFailure || validateFailure || refreshFailure) ? 1
-                : ((coreCaveats || rawCaveats || stderr.Contains("UNSUPPORTED") || stderr.Contains(UnrecognizedLatexMarker)) ? 2
+                : ((coreCaveats || rawCaveats || stderr.Contains("UNSUPPORTED") || stderr.Contains(UnrecognizedLatexMarker)
+                    || stderr.Contains("font_missing:") || stderr.Contains("text_overflow:")) ? 2
                 : 0);
             return MakeResponse(exitCode, stdout, stderr);
         }
@@ -1114,6 +1116,22 @@ public class ResidentServer : IDisposable
             }
             else if (line.Contains("UNSUPPORTED")) warning.Code = "unsupported_property";
             else if (line.Contains("VALIDATION")) warning.Code = "validation_error";
+            // CONSISTENCY(text-fit-warning): ExecuteAdd prefixes its text-fit
+            // verdict with the envelope code so resident-routed add calls see
+            // the same text_overflow / font_missing warning the one-shot JSON
+            // path emits. Strip the code prefix to match the one-shot message.
+            else if (line.Contains("font_missing:"))
+            {
+                warning.Code = "font_missing";
+                var mi = line.IndexOf("font_missing:", StringComparison.Ordinal);
+                warning.Message = line.Substring(mi + "font_missing:".Length).Trim();
+            }
+            else if (line.Contains("text_overflow:"))
+            {
+                warning.Code = "text_overflow";
+                var mi = line.IndexOf("text_overflow:", StringComparison.Ordinal);
+                warning.Message = line.Substring(mi + "text_overflow:".Length).Trim();
+            }
             // CONSISTENCY(dump-warning-code): mirror the
             // unsupported_element code emitted by CommandBuilder.Dump.cs so
             // resident-routed and direct dump callers see the same envelope.
@@ -1890,9 +1908,12 @@ public class ResidentServer : IDisposable
             var tracking = new CmdOp.Core.TrackingPropertyDictionary(properties);
             var resultPath = _handler.Add(parentPath, type, position, tracking);
             Console.WriteLine($"Added {type} at {resultPath}");
-            var overflow = CommandBuilder.CheckTextOverflow(_handler, resultPath);
-            if (overflow != null)
-                Console.Error.WriteLine($"  WARNING: {overflow}");
+            var fitWarning = CommandBuilder.CheckTextOverflow(_handler, resultPath);
+            if (fitWarning is { } fit)
+                // Code prefix mirrors the envelope code so BuildWarnings maps
+                // this stderr line to text_overflow / font_missing instead of
+                // the generic "warning" bucket (same pattern as LaTeX below).
+                Console.Error.WriteLine($"  WARNING: {fit.Code}: {fit.Message}");
 
             var allUnsupported = tracking.UnusedKeys.ToList();
             if (_handler is WordHandler residWh)

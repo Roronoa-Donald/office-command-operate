@@ -77,7 +77,8 @@ Title must be **≥ 2× body size** (36pt over 20pt works; 28pt over 20pt looks 
 Before declaring done, the per-slide render (see QA) MUST satisfy:
 
 - **No placeholder tokens rendered as content.** `{{name}}`, `$fy$24`, `<TODO>`, `lorem`, `xxxx`, empty `()`/`[]` in chart titles never appear.
-- **No overflow off-edge, no clipped text in shapes.** `view issues` flags both (`shape_off_slide` + a text-fit hint). To fix a clip: grow the box or shorten the value — never trim content to fit.
+- **No overflow off-edge, no clipped text in shapes.** `view issues` flags both (`shape_off_slide` + `text_overflow`). To fix a clip: grow the box or shorten the value — never trim content to fit.
+- **Every face the text draws in resolves on the delivery machine or is embedded in the deck.** When a run uses a typeface that is neither installed nor embedded (`ppt/fonts/*.fntdata`), `view issues` reports `font_missing` naming the face and the fit check stays **unverified — never a pass**: a measurement on a substitute face says nothing about the deck. `set`/`add` surface it too (warning code `font_missing`, exit 2). Fix by installing the font, embedding it (PowerPoint: File > Options > Save > Embed fonts), or switching the run to an available face.
 - **Cover carries its orienting elements.** Title + subtitle + presenter/client + date + a brand band or key-takeaway strap — a title-only cover reads as a stub. Generous whitespace around them is still right; rich ≠ crowded.
 - **Contrast.** `view issues` auto-flags the common case — opaque dark text on a shape's own dark fill (`low_contrast`). It can't see the rest: icon / chart-series fills, scheme/inherited colors, or text over a *separate* background shape. So on any fill with brightness < 30% (`1E2761`, `36454F`, deep forest / berry / cherry), still confirm every body run, card body, chart series, and icon is `FFFFFF` or brightness > 80% — mid-gray (`6B7B8D` ≈ 44%) reads on a laptop and vanishes on projection. Spot-check via `view html` after the dark-fill pass.
 
@@ -518,7 +519,7 @@ Gates 1–2b are text/schema-level (cannot see a rendered slide); Gate 3 is the 
 Each gate is **run a command, judge its output** — the cmd_op commands are identical on Linux and Windows, so no shell scripting is needed; the judging is yours.
 
 - **Gate 1 — schema.** `cmd_op validate "<file>"`. Any schema error → REJECT and fix.
-- **Gate 2 — overflow / format / structure.** `cmd_op view "<file>" issues`. If it lists *any* issue (lines tagged `[O1]`, `[C1]`, `[S1]`, …) → REJECT, fix, re-run until clean.
+- **Gate 2 — overflow / format / structure.** `cmd_op view "<file>" issues`. If it lists *any* issue (lines tagged `[O1]`, `[F1]`, `[C1]`, `[S1]`, …) → REJECT, fix, re-run until clean. `font_missing` (`[F…]`) is an unverified fit check — treat it as a failure, not a pass: install, embed, or switch the face.
 - **Gate 2b — leftover placeholders.** `cmd_op view "<file>" text`, then scan the output for `xxxx`, `lorem` / `ipsum`, `<TODO>`, `placeholder`, "this slide layout", or empty `()` / `[]`. Any hit → REJECT.
 
 ### Gate 3 — Visual audit (MANDATORY)

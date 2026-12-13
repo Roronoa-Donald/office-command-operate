@@ -112,6 +112,12 @@ static partial class CommandBuilder
         };
         bool hasUnrecognizedLatex = setUnrecognizedLatex is { Count: > 0 };
 
+        // Text-fit verdict for the touched shape. Computed once: the JSON
+        // branch tags it with its envelope code (text_overflow / font_missing),
+        // the plain branch prints the message, and either verdict flips the
+        // exit code to 2 ("applied with caveats") so scripts can gate on it.
+        var setFit = CheckTextOverflow(handler, path);
+
         if (json)
         {
             var allWarnings = new List<CmdOp.Core.CliWarning>();
@@ -166,14 +172,13 @@ static partial class CommandBuilder
                     Suggestion = "Use different x/y values to avoid overlap"
                 });
             }
-            var setOverflow = CheckTextOverflow(handler, path);
-            if (setOverflow != null)
+            if (setFit is { } setFitWarning)
             {
                 allWarnings.Add(new CmdOp.Core.CliWarning
                 {
-                    Message = setOverflow,
-                    Code = "text_overflow",
-                    Suggestion = "Increase shape height/width, reduce font size, or shorten text"
+                    Message = setFitWarning.Message,
+                    Code = setFitWarning.Code,
+                    Suggestion = TextFitSuggestion(setFitWarning.Code)
                 });
             }
             if (handler is CmdOp.Handlers.WordHandler setWhWarn)
@@ -200,9 +205,8 @@ static partial class CommandBuilder
             if (setSpatialLine != null) Console.WriteLine($"  {setSpatialLine}");
             if (setOverlaps.Count > 0)
                 Console.Error.WriteLine($"  WARNING: Same position as {string.Join(", ", setOverlaps)}");
-            var setOverflowPlain = CheckTextOverflow(handler, path);
-            if (setOverflowPlain != null)
-                Console.Error.WriteLine($"  WARNING: {setOverflowPlain}");
+            if (setFit is { } setFitPlain)
+                Console.Error.WriteLine($"  WARNING: {setFitPlain.Message}");
             if (stillUnsupported.Count > 0)
                 Console.Error.WriteLine(FormatUnsupported(stillUnsupported, suggestionScope));
             if (handler is CmdOp.Handlers.WordHandler setWhWarnPlain)
@@ -215,7 +219,7 @@ static partial class CommandBuilder
                     Console.Error.WriteLine($"  WARNING: unrecognized_latex_command: {tok}");
         }
 
-        var exitCode = stillUnsupported.Count > 0 || hasUnrecognizedLatex ? 2 : 0;
+        var exitCode = stillUnsupported.Count > 0 || hasUnrecognizedLatex || setFit is not null ? 2 : 0;
         return new SetOutcome(exitCode, stillUnsupported, suggestionScope);
     }
 }

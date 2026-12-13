@@ -3910,19 +3910,36 @@ public partial class PowerPointHandler
     /// <summary>
     /// Public entry point: resolve shape by path and check for text overflow.
     /// </summary>
-    public string? CheckShapeTextOverflow(string path)
+    public TextFitResult CheckShapeTextOverflow(string path)
     {
-        // Parse /slide[N]/shape[M] from path
-        var match = System.Text.RegularExpressions.Regex.Match(path, @"/slide\[(\d+)\]/shape\[(\d+)\]");
-        if (!match.Success) return null;
+        // Accept both positional (/slide[N]/shape[M]) and id-stable
+        // (/slide[N]/shape[@id=ID]) forms: add/set receipts return the id
+        // form, so an index-only parser would silently skip the check there.
+        var match = System.Text.RegularExpressions.Regex.Match(path,
+            @"/slide\[(\d+)\]/shape\[(?:(\d+)\]|@id=(\d+)\])");
+        if (!match.Success) return TextFitResult.Ok;
         int slideIdx = int.Parse(match.Groups[1].Value);
-        int shapeIdx = int.Parse(match.Groups[2].Value);
         var slideParts = _doc.PresentationPart?.SlideParts?.ToList();
-        if (slideParts == null || slideIdx < 1 || slideIdx > slideParts.Count) return null;
-        var shapeTree = slideParts[PathIndex.ToArrayIndex(slideIdx)].Slide?.CommonSlideData?.ShapeTree;
+        if (slideParts == null || slideIdx < 1 || slideIdx > slideParts.Count) return TextFitResult.Ok;
+        var slidePart = slideParts[PathIndex.ToArrayIndex(slideIdx)];
+        var shapeTree = slidePart.Slide?.CommonSlideData?.ShapeTree;
         var shapes = shapeTree?.Elements<Shape>().ToList();
-        if (shapes == null || shapeIdx < 1 || shapeIdx > shapes.Count) return null;
-        return CheckTextOverflow(shapes[PathIndex.ToArrayIndex(shapeIdx)]);
+        if (shapes == null) return TextFitResult.Ok;
+        Shape? target = null;
+        if (match.Groups[2].Success)
+        {
+            int shapeIdx = int.Parse(match.Groups[2].Value);
+            if (shapeIdx < 1 || shapeIdx > shapes.Count) return TextFitResult.Ok;
+            target = shapes[PathIndex.ToArrayIndex(shapeIdx)];
+        }
+        else
+        {
+            uint id = uint.Parse(match.Groups[3].Value);
+            target = shapes.FirstOrDefault(s =>
+                s.NonVisualShapeProperties?.NonVisualDrawingProperties?.Id?.Value == id);
+            if (target == null) return TextFitResult.Ok;
+        }
+        return CheckTextOverflow(target, slidePart);
     }
 
     /// <summary>
@@ -3952,16 +3969,20 @@ public partial class PowerPointHandler
     /// Uses per-character width estimation (CJK vs Latin) and reads actual line spacing from the shape.
     /// Non-rectangular presets shrink the usable area to their inscribed text
     /// rect (a diamond holds ~half the width/height its bounding box suggests).
-    /// Returns a warning message if overflow is detected, null otherwise.
+    /// Returns <see cref="TextFitResult.Ok"/> when the text fits, an
+    /// <see cref="TextFitResult.Overflow"/> message when it does not, or
+    /// <see cref="TextFitResult.Unverified"/> when a typeface the text draws
+    /// in resolves to no real metrics on this host (not installed, not
+    /// embedded) — an unmeasured face can never count as a pass.
     /// </summary>
-    internal static string? CheckTextOverflow(Shape shape)
+    internal TextFitResult CheckTextOverflow(Shape shape, SlidePart? slidePart)
     {
         var text = GetShapeText(shape);
-        if (string.IsNullOrEmpty(text)) return null;
+        if (string.IsNullOrEmpty(text)) return TextFitResult.Ok;
         var spPr = shape.ShapeProperties;
         var xfrm = spPr?.Transform2D;
         var extents = xfrm?.Extents;
-        if (extents?.Cx == null || extents?.Cy == null) return null;
+        if (extents?.Cx == null || extents?.Cy == null) return TextFitResult.Ok;
 
         long cx = extents.Cx!.Value;  // width in EMU
         long cy = extents.Cy!.Value;  // height in EMU
@@ -3992,7 +4013,7 @@ public partial class PowerPointHandler
             if (bp.GetFirstChild<Drawing.NormalAutoFit>() != null
                 || bp.GetFirstChild<Drawing.ShapeAutoFit>() != null)
             {
-                return null;
+                return TextFitResult.Ok;
             }
         }
 
@@ -4022,12 +4043,12 @@ public partial class PowerPointHandler
             // Round up to 0.05cm for cleaner values
             minHeightCm = Math.Ceiling(minHeightCm * 20) / 20.0;
             long minHeightEmu = (long)Math.Round(minHeightCm * EmuConverter.EmuPerCmF);
-            return $"text overflow: need ≥{defaultLinePt:F0}pt, usable 0pt (shape {shapeHeightPt:F0}pt < margins {marginPt:F0}pt){presetNote}. suggest.height={EmuConverter.FormatEmu(minHeightEmu)}";
+            return TextFitResult.Overflow($"text overflow: need ≥{defaultLinePt:F0}pt, usable 0pt (shape {shapeHeightPt:F0}pt < margins {marginPt:F0}pt){presetNote}. suggest.height={EmuConverter.FormatEmu(minHeightEmu)}");
         }
 
         // Collect font size from each paragraph's runs; track the max for line height calculation
         var paragraphs = textBody?.Elements<Drawing.Paragraph>().ToList();
-        if (paragraphs == null || paragraphs.Count == 0) return null;
+        if (paragraphs == null || paragraphs.Count == 0) return TextFitResult.Ok;
 
         // Read line spacing from the first paragraph (SpacingPercent as percentage×1000, SpacingPoints as pt×100)
         double lineSpacingMultiplier = 1.0; // default: single spacing (PPT default is 100000 = 1.0x)
@@ -4095,16 +4116,43 @@ public partial class PowerPointHandler
         if (fontSizePt <= 0) fontSizePt = InheritedSizePt(paragraphs[0]);
         if (fontSizePt <= 0) fontSizePt = 18.0; // PPT default for new textboxes
 
+        // Font resolution gate. Every face the shape's text draws in must
+        // resolve to real metrics (installed or embedded in the package)
+        // before any fit number is reported: a measurement against a
+        // substitute face says nothing about whether the deck's text fits,
+        // so an unresolved face is its own verdict (Unverified → the caller's
+        // font_missing code), never a pass.
+        var faces = CollectTextFaces(shape, slidePart);
+        var missingFaces = new List<TextFitFace>();
+        double firstFacePitch = 0;
+        foreach (var face in faces)
+        {
+            if (TryGetFacePitch(face.Family, face.Bold, face.Italic, out var facePitch))
+            {
+                if (firstFacePitch <= 1.0) firstFacePitch = facePitch;
+            }
+            else
+            {
+                missingFaces.Add(face);
+            }
+        }
+        if (missingFaces.Count > 0)
+        {
+            var names = string.Join(", ", missingFaces.Select(f => f.ToString()));
+            return TextFitResult.Unverified(
+                $"text fit unverified: font not installed or embedded: {names}",
+                missingFaces);
+        }
+
         // Line height: fixed spacing overrides multiplier. Percent/default
         // spacing is relative to the font's line pitch (~1.2× the font size for
         // Latin faces, ~1.32× for CJK faces per hhea/OS2 metrics), NOT 1.0× —
         // estimating at 1.0× made the check miss real overflows that PowerPoint
-        // visibly clips (issue #236). Resolve the ratio from the first run
-        // typeface; unlocatable fonts fall back to the 1.2 Latin norm.
-        double singleRatio = SingleSpacingPitch(
-            paragraphs.SelectMany(p => p.Elements<Drawing.Run>()).FirstOrDefault()?.RunProperties);
+        // visibly clips (issue #236). Uses the first face's resolved pitch;
+        // shapes with no resolvable typeface keep the 1.2 Latin norm.
+        double singleRatio = firstFacePitch > 1.0 ? firstFacePitch : 1.2;
         double lineHeight = fixedLineSpacingPt ?? fontSizePt * lineSpacingMultiplier * singleRatio;
-        if (lineHeight <= 0) return null;
+        if (lineHeight <= 0) return TextFitResult.Ok;
 
         // Estimate text width per line using per-character measurement
         // CONSISTENCY(escape-sequences): both \n and \t are interpreted in text=
@@ -4167,9 +4215,9 @@ public partial class PowerPointHandler
             // Round up to 0.05cm for cleaner values
             minHeightCm = Math.Ceiling(minHeightCm * 20) / 20.0;
             long minHeightEmu = (long)Math.Round(minHeightCm * EmuConverter.EmuPerCmF);
-            return $"text overflow: {totalLines} lines at {fontSizePt:F1}pt need {estimatedHeight:F0}pt, usable {usableHeight:F0}pt{presetNote}. suggest.height={EmuConverter.FormatEmu(minHeightEmu)}";
+            return TextFitResult.Overflow($"text overflow: {totalLines} lines at {fontSizePt:F1}pt need {estimatedHeight:F0}pt, usable {usableHeight:F0}pt{presetNote}. suggest.height={EmuConverter.FormatEmu(minHeightEmu)}");
         }
-        return null;
+        return TextFitResult.Ok;
     }
 
 }

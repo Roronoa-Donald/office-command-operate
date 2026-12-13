@@ -2119,22 +2119,41 @@ static partial class CommandBuilder
     }
 
     /// <summary>
-    /// Check if a shape's text overflows its bounds using CJK-aware character measurement.
-    /// Returns a warning message or null.
+    /// Machine-readable code carried by a text-fit warning: text_overflow for
+    /// a measured overflow, font_missing when a face the text draws in has no
+    /// real metrics on this host (not installed, not embedded in the deck).
     /// </summary>
-    internal static string? CheckTextOverflow(IDocumentHandler handler, string path)
+    internal readonly record struct TextFitWarning(string Message, string Code);
+
+    /// <summary>
+    /// Check if a shape's text overflows its bounds using CJK-aware character measurement.
+    /// Returns the warning plus the code it must surface under, or null.
+    /// </summary>
+    internal static TextFitWarning? CheckTextOverflow(IDocumentHandler handler, string path)
     {
         try
         {
             return handler switch
             {
-                CmdOp.Handlers.PowerPointHandler ppt => ppt.CheckShapeTextOverflow(path),
-                CmdOp.Handlers.ExcelHandler xl => xl.CheckCellOverflow(path),
+                PowerPointHandler ppt => ppt.CheckShapeTextOverflow(path) switch
+                {
+                    { Status: TextFitStatus.Unverified } r => new TextFitWarning(r.Message!, "font_missing"),
+                    { Status: TextFitStatus.Overflow } r => new TextFitWarning(r.Message!, "text_overflow"),
+                    _ => null
+                },
+                ExcelHandler xl => xl.CheckCellOverflow(path) is { } cellMsg
+                    ? new TextFitWarning(cellMsg, "text_overflow")
+                    : (TextFitWarning?)null,
                 _ => null
             };
         }
         catch { return null; }
     }
+
+    /// <summary>Suggestion attached to a text-fit warning, keyed by its code.</summary>
+    internal static string TextFitSuggestion(string code) => code == "font_missing"
+        ? "Install the font on this machine, embed it in the deck (PowerPoint: File > Options > Save > Embed fonts), or switch the run to an available face"
+        : "Increase shape height/width, reduce font size, or shorten text";
 
     /// <summary>
     /// Notify watch server with pre-rendered HTML from the handler.

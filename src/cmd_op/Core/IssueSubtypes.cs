@@ -73,6 +73,19 @@ public static class IssueSubtypes
     /// Word clips the picture to the line height, so only a strip renders.</summary>
     public const string PictureClippedByLineSpacing = "picture_clipped_by_line_spacing";
 
+    /// <summary>pptx-only: estimated text height exceeds the shape's usable
+    /// text area (autoFit disabled). Format bucket, Warning. The fit estimate
+    /// runs only when every face the text uses resolved to real metrics.</summary>
+    public const string TextOverflow = "text_overflow";
+
+    /// <summary>pptx-only: a shape's text uses a typeface that is neither
+    /// installed on this host nor embedded in the package, so the text-fit
+    /// estimate cannot run. Reported as unverified — never a pass, because a
+    /// measurement on a substitute face says nothing about whether the deck's
+    /// text fits. The message names the face(s); install, embed, or change the
+    /// typeface. Format bucket, Warning.</summary>
+    public const string FontMissing = "font_missing";
+
     /// <summary>Broad IssueType bucket names — the canonical surface shown
     /// in error messages and help. Single-letter aliases (<see cref="BucketAliases"/>)
     /// are accepted by Validate but kept out of the user-facing list so the
@@ -96,6 +109,7 @@ public static class IssueSubtypes
         FormulaNotEvaluated, FormulaCacheStale, FormulaRefMissingSheet, FormulaEvalError,
         FieldNotEvaluated, FieldCacheStale, PictureClippedByLineSpacing,
         SlideFieldNotEvaluated, NotesUnresolvedRid, LowContrast, PictureAspectDistorted, PresetAdjustRefused,
+        TextOverflow, FontMissing,
         ChartSeriesRefMissingSheet, ChartCacheStale,
         DefinedNameBroken, DefinedNameTargetMissing,
         BrokenPartRef, NumericOverflow, GeneralPrecisionLoss,
@@ -119,7 +133,7 @@ public static class IssueSubtypes
             + "Opt-in only (request by exact name; not included in --type content): "
             + string.Join(", ", OptInSubtypes) + ". "
             + "Subtypes are format-specific — formula_* / chart_* / definedname_* / numeric_overflow apply to xlsx, "
-            + "field_* / picture_clipped_by_line_spacing to docx, slide_field_* / notes_unresolved_rid / broken_part_ref / low_contrast / picture_aspect_distorted / preset_adjust_refused to pptx; requesting a subtype that does not apply to "
+            + "field_* / picture_clipped_by_line_spacing to docx, slide_field_* / notes_unresolved_rid / broken_part_ref / low_contrast / picture_aspect_distorted / preset_adjust_refused / text_overflow / font_missing to pptx; requesting a subtype that does not apply to "
             + "the queried file returns count=0 (not an error). "
             + "All values are case-insensitive and surrounding whitespace is trimmed.";
     }

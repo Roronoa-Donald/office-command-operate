@@ -26,37 +26,88 @@ internal static class FontMetricsReader
         try
         {
             using var fs = File.OpenRead(fontFilePath);
-            using var reader = new BinaryReader(fs);
-            var offset = GetFontOffset(reader, fontIndex);
-            if (offset < 0) return 1.0;
-
-            var tables = FindTables(reader, offset);
-            if (tables.head < 0 || tables.hhea < 0) return 1.0;
-
-            fs.Position = tables.head + 18;
-            var upm = ReadUInt16BE(reader);
-            if (upm == 0) return 1.0;
-
-            if (tables.os2 >= 0 && TryReadOs2(reader, tables.os2, out var os2) && os2.IsCjk)
-            {
-                int asc = os2.UseTypo ? os2.TypoAscent : os2.WinAscent;
-                int dsc = os2.UseTypo ? -os2.TypoDescent : os2.WinDescent;
-                if (!cjkPadding) return (double)(asc + dsc) / upm;
-                int v7 = (15 * (asc + dsc) + 50) / 100;
-                return (double)(asc + dsc + 2 * v7) / upm;
-            }
-
-            fs.Position = tables.hhea + 4;
-            var ascender = ReadInt16BE(reader);
-            var descender = ReadInt16BE(reader);
-            var lineGap = ReadInt16BE(reader);
-            int total = ascender + Math.Abs((int)descender) + Math.Max(0, (int)lineGap);
-            return (double)total / upm;
+            return TryReadLineHeightRatio(fs, fontIndex, cjkPadding, out var ratio) ? ratio : 1.0;
         }
         catch
         {
             return 1.0;
         }
+    }
+
+    /// <summary>
+    /// PowerPoint single-spacing pitch for an installed family. False when the
+    /// family cannot be located or its tables cannot be parsed — the caller
+    /// must not treat that as a measurement (see TextFitResult.Unverified).
+    /// </summary>
+    public static bool TryGetPitchRatio(string fontFamily, out double ratio)
+    {
+        ratio = 0;
+        var hit = FindFont(fontFamily);
+        if (!hit.HasValue) return false;
+        try
+        {
+            using var fs = File.OpenRead(hit.Value.path);
+            return TryReadLineHeightRatio(fs, hit.Value.idx, cjkPadding: false, out ratio);
+        }
+        catch
+        {
+            ratio = 0;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// PowerPoint single-spacing pitch parsed straight out of an in-memory
+    /// font file — the pptx embedded-font case (ppt/fonts/*.fntdata), where
+    /// real metrics exist even though nothing is installed on the render host.
+    /// </summary>
+    public static bool TryGetPitchRatio(byte[] fontData, int fontIndex, out double ratio)
+    {
+        ratio = 0;
+        if (fontData is not { Length: > 0 }) return false;
+        try
+        {
+            using var ms = new MemoryStream(fontData, writable: false);
+            return TryReadLineHeightRatio(ms, fontIndex, cjkPadding: false, out ratio);
+        }
+        catch
+        {
+            ratio = 0;
+            return false;
+        }
+    }
+
+    private static bool TryReadLineHeightRatio(Stream stream, int fontIndex, bool cjkPadding, out double ratio)
+    {
+        ratio = 0;
+        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
+        var offset = GetFontOffset(reader, fontIndex);
+        if (offset < 0) return false;
+
+        var tables = FindTables(reader, offset);
+        if (tables.head < 0 || tables.hhea < 0) return false;
+
+        stream.Position = tables.head + 18;
+        var upm = ReadUInt16BE(reader);
+        if (upm == 0) return false;
+
+        if (tables.os2 >= 0 && TryReadOs2(reader, tables.os2, out var os2) && os2.IsCjk)
+        {
+            int asc = os2.UseTypo ? os2.TypoAscent : os2.WinAscent;
+            int dsc = os2.UseTypo ? -os2.TypoDescent : os2.WinDescent;
+            if (!cjkPadding) { ratio = (double)(asc + dsc) / upm; return true; }
+            int v7 = (15 * (asc + dsc) + 50) / 100;
+            ratio = (double)(asc + dsc + 2 * v7) / upm;
+            return true;
+        }
+
+        stream.Position = tables.hhea + 4;
+        var ascender = ReadInt16BE(reader);
+        var descender = ReadInt16BE(reader);
+        var lineGap = ReadInt16BE(reader);
+        int total = ascender + Math.Abs((int)descender) + Math.Max(0, (int)lineGap);
+        ratio = (double)total / upm;
+        return true;
     }
 
     private struct Os2Metrics
@@ -311,14 +362,22 @@ internal static class FontMetricsReader
             // Family-name name IDs: 1 (family), 16 (preferred family), 4 (full name)
             if (nameId != 1 && nameId != 4 && nameId != 16) continue;
 
-            // Skip languages other than English/Unicode-default
+            // Mac platform-1 records use MacRoman; non-English ones would
+            // garble under the Latin1 fallback decode, so skip them. Unicode
+            // and Windows platform records are decoded as UTF-16BE and are
+            // indexed for EVERY language: decks reference faces by localized
+            // family name (a zh-CN PowerPoint writes typeface="等线" for
+            // DengXian), so an English-only index reports installed fonts as
+            // missing.
+            if (platformId == 1 && languageId != 0) continue;
+
             bool isEnglish =
                 (platformId == 3 && (languageId == 0x0409 || languageId == 0)) ||
                 (platformId == 0) ||
                 (platformId == 1 && languageId == 0);
-            if (!isEnglish) continue;
 
             int priority =
+                (isEnglish ? 0 : 100) +
                 (nameId == 16 ? 0 : nameId == 1 ? 10 : 20) +
                 (platformId == 3 && encodingId == 1 ? 0 :
                  platformId == 3 && encodingId == 10 ? 1 :

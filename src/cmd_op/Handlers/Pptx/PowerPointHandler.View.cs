@@ -760,16 +760,36 @@ public partial class PowerPointHandler
                 var shapePath = $"/slide[{slideNum}]/{BuildElementPathSegment("shape", shape, shapeIdx)}";
 
                 // CONSISTENCY(text-overflow-check): merged in from former `check` command.
-                var overflow = CheckTextOverflow(shape);
-                if (overflow != null)
+                // Ternary verdict: Overflow keeps the historical WARN issue;
+                // Unverified means a face the text draws in has no real
+                // metrics on this host (not installed, not embedded), so the
+                // fit estimate cannot run — surface it as font_missing, never
+                // as a pass (a fit number on a substitute proves nothing).
+                var fit = CheckTextOverflow(shape, slidePart);
+                if (fit.Status == TextFitStatus.Overflow)
                 {
                     issues.Add(new DocumentIssue
                     {
                         Id = $"O{++issueNum}",
                         Type = IssueType.Format,
+                        Subtype = Core.IssueSubtypes.TextOverflow,
                         Severity = IssueSeverity.Warning,
                         Path = shapePath,
-                        Message = overflow
+                        Message = fit.Message!
+                    });
+                }
+                else if (fit.Status == TextFitStatus.Unverified)
+                {
+                    issues.Add(new DocumentIssue
+                    {
+                        Id = $"F{++issueNum}",
+                        Type = IssueType.Format,
+                        Subtype = Core.IssueSubtypes.FontMissing,
+                        Severity = IssueSeverity.Warning,
+                        Path = shapePath,
+                        Message = fit.Message!,
+                        Context = string.Join(", ", fit.MissingFaces.Select(f => f.ToString())),
+                        Suggestion = "Install the missing font on this machine, embed it in the deck, or switch the run to an available face; the text-fit estimate is unverified until the face resolves."
                     });
                 }
 

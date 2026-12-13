@@ -227,14 +227,14 @@ static partial class CommandBuilder
                         Suggestion = "Use --prop x=... y=... to set distinct positions"
                     });
                 }
-                var addOverflow = CheckTextOverflow(handler, resultPath);
-                if (addOverflow != null)
+                var addFit = CheckTextOverflow(handler, resultPath);
+                if (addFit is { } fit)
                 {
                     addWarnings.Add(new CmdOp.Core.CliWarning
                     {
-                        Message = addOverflow,
-                        Code = "text_overflow",
-                        Suggestion = "Increase shape height/width, reduce font size, or shorten text"
+                        Message = fit.Message,
+                        Code = fit.Code,
+                        Suggestion = TextFitSuggestion(fit.Code)
                     });
                 }
 
@@ -329,6 +329,9 @@ static partial class CommandBuilder
 
                 if (unsupported.Count > 0) return 2;
                 if (unrecognizedLatex is { Count: > 0 }) return 2;
+                // A text-fit verdict (overflow, or unverified because the
+                // face isn't installed/embedded) is "applied with caveats".
+                if (addFit is not null) return 2;
             }
 
             return hadWarnings ? 2 : 0;
