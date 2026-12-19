@@ -4,12 +4,13 @@ Comprehensive examples demonstrating cmd_op capabilities for Word, Excel, and Po
 
 ## 📂 Directory Structure
 
-Every example below ships all four files — `.{md,sh,py,<ext>}` — even where the
+Every document-building example below ships all four files — `.{md,sh,py,<ext>}` — even where the
 tree abbreviates. Only `ppt/templates/styles/*/build*.sh` are `.sh`-only.
 
 ```
 examples/
 ├── README.md                              # This file
+├── diff/                                  # Compare two workbooks generated at runtime
 ├── word/                                  # 📄 Word examples — *.{md,sh,py,docx}
 │   ├── formulas.{md,sh,py,docx}             # LaTeX math/chemistry/physics formulas
 │   ├── tables.{md,sh,py,docx}               # styled tables
@@ -64,7 +65,7 @@ examples/
     └── templates/styles/*/build*.sh         # full-deck template generators (.sh only)
 ```
 
-Each example ships the same **four-file set**:
+Each document-building example ships the same **four-file set**:
 
 | File | Role |
 |------|------|
@@ -79,12 +80,14 @@ The `.sh` and `.py` are **equivalent twins** — both regenerate the same output
 > standalone deck builders, not four-file API examples, so they ship as `.sh` only.
 > `review/` is a scenario fixture for `tools/envelope-check`, not an API
 > showcase, so it ships CLI script + document + edit JSON only.
+> [`diff/`](diff/README.md) demonstrates file comparison in text and JSON and
+> generates its workbooks at runtime instead of shipping them.
 
 ---
 
 ## 🚀 Quick Start
 
-Every example runs **two equivalent ways** — pick one:
+Document-building examples run **two equivalent ways** — pick one:
 
 ```bash
 bash <name>.sh        # via the cmd_op CLI binary
